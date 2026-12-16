@@ -4,6 +4,7 @@ import {
   Alert,
   Keyboard,
   KeyboardAvoidingView,
+  Image,
   Modal,
   Platform,
   Pressable,
@@ -557,10 +558,15 @@ function AppContent() {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
       >
         <View style={styles.topBar}>
-          <View>
-            <Text style={styles.brand}>Bhajeta</Text>
-            <Text style={styles.eyebrow}>YOUR BUDGET BUDDY</Text>
-          </View>
+          <Image
+            accessible
+            accessibilityLabel="Bhajeta, your budget buddy"
+            resizeMode="contain"
+            source={darkMode
+              ? require('./assets/bhajeta-logo-motto-dark.png')
+              : require('./assets/bhajeta-logo-motto.png')}
+            style={styles.brandLogo}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -1017,6 +1023,7 @@ function makeStyles(colors: ThemeColors) {
     loading: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 28, gap: 8, backgroundColor: colors.background },
     topBar: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     brand: { color: colors.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
+    brandLogo: { width: 168, height: 66 },
     eyebrow: { color: colors.secondaryText, fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginTop: 3 },
     themeButton: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
     themeButtonText: { color: ACCENT, fontSize: 20, fontWeight: '700' },

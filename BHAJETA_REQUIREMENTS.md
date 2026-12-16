@@ -49,6 +49,7 @@ Bhajeta is an offline-first, minimal mobile budget tracker for groceries and oth
 ### Appearance and interaction
 
 - Use the approved minimal, rounded, high-contrast budget screen, with Facebook Blue `#4267B2` as the primary action accent.
+- Use the supplied Bhajeta cart mark for native app icons and the supplied wordmark/tagline in the app header, with a high-contrast light/dark variant.
 - Support light and dark themes. Keep the theme selection in a shared theme context/provider so future screens use the same palette.
 - The item form and list must remain usable while the keyboard is open. Use keyboard avoidance and a scrollable form/list.
 - Include a visible item history/re-add affordance and template/quick-add entry points as MVP-appropriate.
