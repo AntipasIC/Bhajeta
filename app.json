@@ -1,15 +1,19 @@
 {
   "expo": {
-    "name": "Budget-calculator",
-    "slug": "Budget-calculator",
+    "name": "Bhajeta",
+    "slug": "bhajeta",
+    "scheme": "bhajeta",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router", "expo-sqlite"],
     "ios": {
+      "bundleIdentifier": "com.tudainc.bhajeta",
       "supportsTablet": true
     },
     "android": {
+      "package": "com.tudainc.bhajeta",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -19,6 +23,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "bundler": "metro",
       "favicon": "./assets/favicon.png"
     }
   }
