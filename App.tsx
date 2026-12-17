@@ -61,6 +61,16 @@ type ItemSuggestion = {
   name: string;
   items: string[];
 };
+type ConfirmationAction = {
+  label: string;
+  kind: 'cancel' | 'destructive' | 'primary';
+  onPress: () => void;
+};
+type Confirmation = {
+  title: string;
+  message: string;
+  actions: ConfirmationAction[];
+};
 const ACCENT = '#4267B2';
 const GREEN = '#23845D';
 const EMBER = '#C57B24';
@@ -145,6 +155,10 @@ function AppContent() {
   const [expandedSavedBudgetId, setExpandedSavedBudgetId] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [modal, setModal] = useState<
+    'item' | 'budget' | 'currency' | 'currency-confirm' | 'templates' | 'history' | 'confirmation' | null
+  >(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [confirmationReturnModal, setConfirmationReturnModal] = useState<
     'item' | 'budget' | 'currency' | 'currency-confirm' | 'templates' | 'history' | null
   >(null);
   const [pendingCurrency, setPendingCurrency] = useState<Currency | null>(null);
@@ -280,6 +294,20 @@ function AppContent() {
     Alert.alert('Could not save changes', message);
   }
 
+  function requestConfirmation(title: string, message: string, actions: ConfirmationAction[]): void {
+    Keyboard.dismiss();
+    setConfirmation({ title, message, actions });
+    setConfirmationReturnModal(modal === 'confirmation' ? null : modal);
+    setModal('confirmation');
+  }
+
+  function chooseConfirmationAction(action: ConfirmationAction): void {
+    setModal(confirmationReturnModal);
+    setConfirmationReturnModal(null);
+    setConfirmation(null);
+    action.onPress();
+  }
+
   async function saveSettings(next: AppSettings): Promise<boolean> {
     if (!db) {
       showError('Local storage is not ready yet.');
@@ -303,10 +331,10 @@ function AppContent() {
     }
   }
 
-  async function saveCurrentBudget(): Promise<void> {
+  async function saveCurrentBudget(): Promise<boolean> {
     if (!db) {
       showError('Local storage is not ready yet.');
-      return;
+      return false;
     }
 
     const savedAt = new Date().toISOString();
@@ -351,8 +379,10 @@ function AppContent() {
       setSavedBudgets((current) => [savedSnapshot, ...current]);
       setSaveMessage('Budget saved. Find it in History.');
       setError('');
+      return true;
     } catch {
       showError('This budget could not be saved.');
+      return false;
     }
   }
 
@@ -446,9 +476,183 @@ function AppContent() {
     }
   }
 
+  async function deleteSavedBudget(budget: SavedBudget): Promise<void> {
+    if (!db) return showError('Local storage is not ready yet.');
+    try {
+      await db.withTransactionAsync(async () => {
+        await db.runAsync('DELETE FROM saved_budget_items WHERE saved_budget_id = ?', budget.id);
+        await db.runAsync('DELETE FROM saved_budgets WHERE id = ?', budget.id);
+      });
+      setSavedBudgets((current) => current.filter((entry) => entry.id !== budget.id));
+      setExpandedSavedBudgetId((current) => current === budget.id ? null : current);
+      setError('');
+    } catch {
+      showError(`${budget.eventName} could not be deleted from saved budgets.`);
+    }
+  }
+
+  function confirmDeleteSavedBudget(budget: SavedBudget): void {
+    requestConfirmation(
+      'Delete saved budget?',
+      `“${budget.eventName}” and its saved items will be permanently deleted.`,
+      [
+        { label: 'Cancel', kind: 'cancel', onPress: () => {} },
+        { label: 'Delete', kind: 'destructive', onPress: () => void deleteSavedBudget(budget) },
+      ],
+    );
+  }
+
+  async function deleteHistoryItem(item: HistoryItem): Promise<void> {
+    if (!db) return showError('Local storage is not ready yet.');
+    try {
+      await db.runAsync('DELETE FROM item_history WHERE id = ?', item.id);
+      setHistory((current) => current.filter((entry) => entry.id !== item.id));
+      setError('');
+    } catch {
+      showError(`${item.name} could not be deleted from item history.`);
+    }
+  }
+
+  function confirmDeleteHistoryItem(item: HistoryItem): void {
+    requestConfirmation(
+      'Delete item from history?',
+      `${item.name} will no longer appear in your saved items.`,
+      [
+        { label: 'Cancel', kind: 'cancel', onPress: () => {} },
+        { label: 'Delete', kind: 'destructive', onPress: () => void deleteHistoryItem(item) },
+      ],
+    );
+  }
+
+  async function clearCurrentBudget(saveFirst: boolean, eventName = settings.eventName): Promise<void> {
+    if (saveFirst && !(await saveCurrentBudget())) return;
+    if (!db) return showError('Local storage is not ready yet.');
+    try {
+      await db.withTransactionAsync(async () => {
+        await db.runAsync('DELETE FROM budget_items');
+        await db.runAsync(
+          'UPDATE app_settings SET budget_cents = 0, event_name = ? WHERE id = 1',
+          eventName,
+        );
+      });
+      setItems([]);
+      setSettings((current) => ({ ...current, budgetCents: 0, eventName }));
+      setSaveMessage(saveFirst ? 'Budget saved and cleared.' : 'Budget cleared.');
+      setError('');
+      closeModal();
+    } catch {
+      showError('The current budget could not be cleared.');
+    }
+  }
+
+  function confirmClearBudget(): void {
+    requestConfirmation(
+      'Clear current budget?',
+      'This removes all current items and resets the total to zero. You can save a copy first.',
+      [
+        { label: 'Cancel', kind: 'cancel', onPress: () => {} },
+        { label: 'Discard & clear', kind: 'destructive', onPress: () => void clearCurrentBudget(false) },
+        { label: 'Save & clear', kind: 'primary', onPress: () => void clearCurrentBudget(true) },
+      ],
+    );
+  }
+
+  async function restoreSavedBudget(budget: SavedBudget, saveCurrent: boolean): Promise<void> {
+    if (saveCurrent && !(await saveCurrentBudget())) return;
+    if (!db) return showError('Local storage is not ready yet.');
+    try {
+      let restoredItems: {
+        id: number;
+        name: string;
+        unit_cost_cents: number;
+        quantity: number;
+      }[] = [];
+      let restoredHistory: {
+        id: number;
+        name: string;
+        unit_cost_cents: number;
+      }[] = [];
+      await db.withTransactionAsync(async () => {
+        await db.runAsync('DELETE FROM budget_items');
+        for (const item of [...budget.items].reverse()) {
+          await db.runAsync(
+            'INSERT INTO budget_items (name, unit_cost_cents, quantity) VALUES (?, ?, ?)',
+            item.name,
+            item.unitCostCents,
+            item.quantity,
+          );
+        }
+        await db.runAsync(
+          'UPDATE app_settings SET budget_cents = ?, currency = ?, event_name = ? WHERE id = 1',
+          budget.budgetCents,
+          budget.currency,
+          budget.eventName,
+        );
+        restoredItems = await db.getAllAsync<{
+          id: number;
+          name: string;
+          unit_cost_cents: number;
+          quantity: number;
+        }>('SELECT id, name, unit_cost_cents, quantity FROM budget_items ORDER BY id DESC');
+        restoredHistory = await db.getAllAsync<{
+          id: number;
+          name: string;
+          unit_cost_cents: number;
+        }>(
+          'SELECT id, name, unit_cost_cents FROM item_history WHERE currency = ? ORDER BY last_used_at DESC, id DESC',
+          budget.currency,
+        );
+      });
+      setItems(restoredItems.map((item) => ({
+        id: item.id,
+        name: item.name,
+        unitCostCents: item.unit_cost_cents,
+        quantity: item.quantity,
+      })));
+      setHistory(restoredHistory.map((item) => ({
+        id: item.id,
+        name: item.name,
+        unitCostCents: item.unit_cost_cents,
+      })));
+      setSettings((current) => ({
+        ...current,
+        budgetCents: budget.budgetCents,
+        currency: budget.currency,
+        eventName: budget.eventName,
+      }));
+      setSaveMessage('');
+      setError('');
+      closeModal();
+    } catch {
+      showError(`“${budget.eventName}” could not be resumed.`);
+    }
+  }
+
+  function confirmRestoreSavedBudget(budget: SavedBudget): void {
+    if (settings.budgetCents === 0 && items.length === 0) {
+      void restoreSavedBudget(budget, false);
+      return;
+    }
+    requestConfirmation(
+      `Resume “${budget.eventName}”?`,
+      'Choose whether to save your current budget before replacing it with this saved one.',
+      [
+        { label: 'Cancel', kind: 'cancel', onPress: () => {} },
+        {
+          label: 'Discard & resume',
+          kind: 'destructive',
+          onPress: () => void restoreSavedBudget(budget, false),
+        },
+        { label: 'Save & resume', kind: 'primary', onPress: () => void restoreSavedBudget(budget, true) },
+      ],
+    );
+  }
+
   function closeModal(): void {
     Keyboard.dismiss();
     setModal(null);
+    setConfirmation(null);
+    setConfirmationReturnModal(null);
     setPendingCurrency(null);
     setItemName('');
     setUnitCost('');
@@ -482,6 +686,30 @@ function AppContent() {
   }
 
   async function chooseTemplate(template: ItemSuggestion): Promise<void> {
+    if (template.name === settings.eventName) {
+      closeModal();
+      return;
+    }
+    if (settings.budgetCents > 0 || items.length > 0) {
+      requestConfirmation(
+        `Switch to ${template.name}?`,
+        'Choose whether to save your current budget before clearing it and switching templates.',
+        [
+          { label: 'Cancel', kind: 'cancel', onPress: () => {} },
+          {
+            label: 'Discard & switch',
+            kind: 'destructive',
+            onPress: () => void clearCurrentBudget(false, template.name),
+          },
+          {
+            label: 'Save & switch',
+            kind: 'primary',
+            onPress: () => void clearCurrentBudget(true, template.name),
+          },
+        ],
+      );
+      return;
+    }
     if (await saveSettings({ ...settings, eventName: template.name })) closeModal();
   }
 
@@ -671,7 +899,19 @@ function AppContent() {
 
           <View style={styles.sectionHeading}>
             <Text style={styles.sectionTitle}>Items</Text>
-            <Text style={styles.itemCount}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
+            <View style={styles.itemHeadingActions}>
+              <Text style={styles.itemCount}>{items.length} {items.length === 1 ? 'item' : 'items'}</Text>
+              {settings.budgetCents > 0 || items.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear current budget"
+                  onPress={confirmClearBudget}
+                  hitSlop={8}
+                >
+                  <Text style={styles.linkText}>Clear</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </View>
           {items.length === 0 ? (
             <View style={styles.emptyState}>
@@ -767,7 +1007,9 @@ function AppContent() {
                 <View style={styles.sheetHeading}>
                   <View>
                     <Text style={styles.sheetTitle}>
-                      {modal === 'item'
+                      {modal === 'confirmation'
+                        ? confirmation?.title ?? 'Confirm action'
+                        : modal === 'item'
                         ? 'Add item'
                         : modal === 'budget'
                         ? settings.budgetCents === 0 ? 'Set your budget' : 'Set total budget'
@@ -779,7 +1021,9 @@ function AppContent() {
                                 ? 'History'
                                 : 'Choose a template'}
                     </Text>
-                    <Text style={styles.secondaryText}>{settings.eventName} · {settings.currency}</Text>
+                    {modal === 'confirmation'
+                      ? null
+                      : <Text style={styles.secondaryText}>{settings.eventName} · {settings.currency}</Text>}
                   </View>
                   <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeModal}>
                     <Text style={styles.closeText}>×</Text>
@@ -791,6 +1035,45 @@ function AppContent() {
                   showsVerticalScrollIndicator={false}
                   contentContainerStyle={styles.sheetContent}
                 >
+                  {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
+                  {modal === 'confirmation' && confirmation ? (
+                    <>
+                      <Text style={[styles.secondaryText, styles.confirmationMessage]}>
+                        {confirmation.message}
+                      </Text>
+                      <View style={styles.confirmationActions}>
+                        {confirmation.actions.map((action) => (
+                          <Pressable
+                            accessibilityRole="button"
+                            key={action.label}
+                            onPress={() => chooseConfirmationAction(action)}
+                            style={[
+                              styles.confirmationAction,
+                              action.kind === 'primary'
+                                ? styles.confirmationPrimaryAction
+                                : action.kind === 'destructive'
+                                  ? styles.confirmationDestructiveAction
+                                  : styles.confirmationCancelAction,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.confirmationActionText,
+                                action.kind === 'primary'
+                                  ? styles.confirmationPrimaryText
+                                  : action.kind === 'destructive'
+                                    ? styles.confirmationDestructiveText
+                                    : styles.confirmationCancelText,
+                              ]}
+                            >
+                              {action.label}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </>
+                  ) : null}
+
                   {modal === 'item' ? (
                     <>
                       <Text style={styles.fieldLabel}>ITEM</Text>
@@ -958,6 +1241,24 @@ function AppContent() {
                                 )}
                               </View>
                             ) : null}
+                            <View style={styles.historyActions}>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Resume ${budget.eventName} budget`}
+                                onPress={() => confirmRestoreSavedBudget(budget)}
+                                style={styles.historyAction}
+                              >
+                                <Text style={styles.linkText}>Resume</Text>
+                              </Pressable>
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Delete saved ${budget.eventName} budget`}
+                                onPress={() => confirmDeleteSavedBudget(budget)}
+                                style={styles.historyAction}
+                              >
+                                <Text style={styles.historyDeleteText}>Delete</Text>
+                              </Pressable>
+                            </View>
                           </View>
                         );
                       }) : (
@@ -966,17 +1267,26 @@ function AppContent() {
 
                       <Text style={[styles.sectionTitle, styles.historySectionTitle]}>Item history</Text>
                       {history.length ? history.map((entry) => (
-                        <Pressable
-                          accessibilityRole="button"
-                          key={entry.id}
-                          onPress={() => reopenHistoryItem(entry)}
-                          style={styles.templateCard}
-                        >
-                          <Text style={styles.optionTitle}>{entry.name}</Text>
-                          <Text style={styles.secondaryText}>
-                            {formatMoney(entry.unitCostCents, settings.currency)} each · tap to add again
-                          </Text>
-                        </Pressable>
+                        <View key={entry.id} style={styles.historyItemCard}>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => reopenHistoryItem(entry)}
+                            style={styles.historyItemInfo}
+                          >
+                            <Text style={styles.optionTitle}>{entry.name}</Text>
+                            <Text style={styles.secondaryText}>
+                              {formatMoney(entry.unitCostCents, settings.currency)} each · tap to add again
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Delete ${entry.name} from item history`}
+                            onPress={() => confirmDeleteHistoryItem(entry)}
+                            style={styles.historyAction}
+                          >
+                            <Text style={styles.historyDeleteText}>Delete</Text>
+                          </Pressable>
+                        </View>
                       )) : (
                         <Text style={styles.secondaryText}>
                           Items you add will appear here so you can quickly add them to this budget again.
@@ -1048,6 +1358,7 @@ function makeStyles(colors: ThemeColors) {
     budgetAction: { minHeight: 43, marginTop: 14, borderRadius: 13, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
     budgetActionText: { color: ACCENT, fontWeight: '700', fontSize: 13 },
     sectionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 21, marginBottom: 9 },
+    itemHeadingActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
     sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
     itemCount: { color: colors.secondaryText, fontSize: 12 },
     quickList: { gap: 8, paddingRight: 20 },
@@ -1099,12 +1410,27 @@ function makeStyles(colors: ThemeColors) {
     resetButton: { minHeight: 44, marginTop: 10, borderRadius: 13, borderWidth: 1, borderColor: RED, alignItems: 'center', justifyContent: 'center' },
     resetButtonText: { color: RED, fontSize: 13, fontWeight: '700' },
     confirmationText: { marginTop: 8, marginBottom: 8 },
+    confirmationMessage: { marginTop: 8, marginBottom: 6 },
+    confirmationActions: { gap: 8, marginTop: 8 },
+    confirmationAction: { minHeight: 47, borderWidth: 1, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+    confirmationPrimaryAction: { backgroundColor: ACCENT, borderColor: ACCENT },
+    confirmationDestructiveAction: { borderColor: RED },
+    confirmationCancelAction: { borderColor: colors.border },
+    confirmationActionText: { fontSize: 13, fontWeight: '700' },
+    confirmationPrimaryText: { color: '#FFFFFF' },
+    confirmationDestructiveText: { color: RED },
+    confirmationCancelText: { color: colors.text },
     optionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 53, paddingHorizontal: 13, marginTop: 10, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     selectedOption: { borderColor: ACCENT, backgroundColor: colors.softBlue },
     optionTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
     optionMark: { color: ACCENT, fontWeight: '800', fontSize: 16 },
     templateCard: { padding: 14, marginTop: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 4 },
     savedItems: { marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 4 },
+    historyActions: { flexDirection: 'row', gap: 18, marginTop: 10 },
+    historyAction: { minHeight: 34, justifyContent: 'center' },
+    historyDeleteText: { color: RED, fontSize: 13, fontWeight: '700' },
+    historyItemCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingHorizontal: 14, marginTop: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+    historyItemInfo: { flex: 1, paddingVertical: 14, gap: 4 },
     historySectionTitle: { marginTop: 24 },
   });
 }

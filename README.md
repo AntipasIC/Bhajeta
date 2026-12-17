@@ -11,6 +11,9 @@ Bhajeta is an offline-first mobile budget tracker for planning events and everyd
 - Use grocery, wedding, party, and car service templates
 - Reuse items from purchase history
 - Save and revisit completed or planned budgets
+- Resume saved budgets to continue editing their totals and items
+- Delete saved budgets and irrelevant item-history entries
+- Clear a budget or switch templates after choosing to save or discard the current plan
 - Switch between light and dark themes
 - Store data locally on the device
 
@@ -33,8 +36,10 @@ Bhajeta is an offline-first mobile budget tracker for planning events and everyd
 ### Installation
 
 ```powershell
-npm install
+npm ci
 ```
+
+`npm ci` installs the exact dependency versions recorded in `package-lock.json`. Avoid running `npm update` as a routine install step; Expo SDK packages and React Native must be kept on compatible versions.
 
 ### Run the app
 
@@ -49,6 +54,14 @@ npm run android
 npm run ios
 npm run web
 ```
+
+### Build an Android APK
+
+```powershell
+npm run build:android
+```
+
+This runs an EAS production build configured to produce an APK. It requires an Expo account and builds in the EAS cloud. Deprecation warnings from transitive packages are not necessarily build failures; check the actual error before changing dependencies. For Expo dependency compatibility, use `npx expo install --check` and follow with `npx expo install --fix` only when a correction is needed.
 
 ## Testing
 
