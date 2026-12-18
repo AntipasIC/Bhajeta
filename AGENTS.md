@@ -23,6 +23,10 @@ npx expo install --fix      # fix incompatible package versions
 
 Run lint and typecheck before declaring any task done.
 
+## Debugging mobile layouts
+
+Reproduce visual bugs on the affected device and build; a browser preview or passing typecheck cannot confirm keyboard or system-bar behavior. Compare the same screen before and after opening the keyboard: the focused field should stay visible and Save should remain reachable. Diagnose the home screen and modal separately, and change one keyboard adjustment at a time (lifting the sheet and automatically scrolling its contents can overcorrect). Reload the development client for JS/layout edits; rebuild when the native runtime changes.
+
 ## Navigation & Routing
 
 - Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
