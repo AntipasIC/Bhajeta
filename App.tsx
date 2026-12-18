@@ -14,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { ThemeProvider, useTheme, type ThemeColors } from './src/theme/ThemeContext';
 import {
@@ -147,6 +147,7 @@ async function initializeDatabase(db: SQLite.SQLiteDatabase): Promise<void> {
 
 function AppContent() {
   const { darkMode, colors, setDarkMode } = useTheme();
+  const insets = useSafeAreaInsets();
   const [db, setDb] = useState<SQLite.SQLiteDatabase | null>(null);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [items, setItems] = useState<BudgetItem[]>([]);
@@ -778,7 +779,7 @@ function AppContent() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style={darkMode ? 'light' : 'dark'} />
       <KeyboardAvoidingView
         style={styles.container}
@@ -975,7 +976,7 @@ function AppContent() {
           </Pressable>
         </ScrollView>
 
-        <View style={styles.footer}>
+        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           <View style={styles.spentRow}>
             <Text style={styles.spentLabel}>TOTAL SPENT</Text>
             <Text style={styles.spentAmount}>{formatMoney(spentCents, settings.currency)}</Text>
@@ -998,10 +999,7 @@ function AppContent() {
           visible={modal !== null}
         >
           <View style={styles.modalBackdrop}>
-            <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
-              style={styles.modalKeyboard}
-            >
+            <KeyboardAvoidingView behavior="padding" style={styles.modalKeyboard}>
               <View style={styles.sheet}>
                 <View style={styles.sheetHandle} />
                 <View style={styles.sheetHeading}>
@@ -1031,6 +1029,7 @@ function AppContent() {
                 </View>
 
                 <ScrollView
+                  key={modal}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                   contentContainerStyle={styles.sheetContent}
@@ -1395,13 +1394,13 @@ function makeStyles(colors: ThemeColors) {
     navActive: { color: ACCENT, fontWeight: '700', fontSize: 11 },
     navText: { color: colors.secondaryText, fontSize: 11 },
     modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000066' },
-    modalKeyboard: { justifyContent: 'flex-end', maxHeight: '92%' },
+    modalKeyboard: { flex: 1, justifyContent: 'flex-end' },
     sheet: { maxHeight: '100%', paddingHorizontal: 21, paddingTop: 12, paddingBottom: 18, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.background },
     sheetHandle: { width: 38, height: 4, alignSelf: 'center', marginBottom: 16, borderRadius: 4, backgroundColor: colors.border },
     sheetHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
     sheetTitle: { color: colors.text, fontSize: 21, fontWeight: '700', marginBottom: 2 },
     closeText: { color: colors.secondaryText, fontSize: 26, paddingHorizontal: 4 },
-    sheetContent: { paddingBottom: 10 },
+    sheetContent: { paddingBottom: 24 },
     fieldLabel: { color: colors.text, fontSize: 10, fontWeight: '800', letterSpacing: 0.7, marginTop: 16, marginBottom: 7 },
     input: { minHeight: 47, borderRadius: 12, paddingHorizontal: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.input, color: colors.text, fontSize: 15 },
     formRow: { flexDirection: 'row', gap: 12 },

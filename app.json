@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.tudainc.bhajeta",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
