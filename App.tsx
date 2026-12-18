@@ -8,13 +8,13 @@ import {
   Modal,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as SQLite from 'expo-sqlite';
 import { ThemeProvider, useTheme, type ThemeColors } from './src/theme/ThemeContext';
 import {
@@ -1084,6 +1084,7 @@ function AppContent() {
                         placeholder="Search or enter an item name"
                         placeholderTextColor={colors.secondaryText}
                         returnKeyType="next"
+                        blurOnSubmit={false}
                         style={styles.input}
                         value={itemName}
                       />
@@ -1098,7 +1099,8 @@ function AppContent() {
                         <View style={styles.formColumn}>
                           <Text style={styles.fieldLabel}>UNIT COST ({settings.currency})</Text>
                           <TextInput
-                            keyboardType="decimal-pad"
+                            keyboardType={Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'}
+                            inputMode="decimal"
                             onChangeText={setUnitCost}
                             placeholder="0.00"
                             placeholderTextColor={colors.secondaryText}
@@ -1109,7 +1111,8 @@ function AppContent() {
                         <View style={styles.formColumn}>
                           <Text style={styles.fieldLabel}>QUANTITY</Text>
                           <TextInput
-                            keyboardType="number-pad"
+                            keyboardType={Platform.OS === 'ios' ? 'number-pad' : 'numeric'}
+                            inputMode="numeric"
                             onChangeText={(text) => setQuantity(text.replace(/[^0-9]/g, ''))}
                             placeholder="1"
                             placeholderTextColor={colors.secondaryText}
@@ -1142,7 +1145,8 @@ function AppContent() {
                       <Text style={styles.fieldLabel}>TOTAL BUDGET ({settings.currency})</Text>
                       <TextInput
                         autoFocus
-                        keyboardType="decimal-pad"
+                        keyboardType={Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'}
+                        inputMode="decimal"
                         onChangeText={setBudgetInput}
                         placeholder="0.00"
                         placeholderTextColor={colors.secondaryText}
@@ -1392,7 +1396,7 @@ function makeStyles(colors: ThemeColors) {
     navText: { color: colors.secondaryText, fontSize: 11 },
     modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000066' },
     modalKeyboard: { justifyContent: 'flex-end', maxHeight: '92%' },
-    sheet: { maxHeight: '100%', paddingHorizontal: 21, paddingTop: 12, paddingBottom: Platform.OS === 'ios' ? 28 : 18, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.background },
+    sheet: { maxHeight: '100%', paddingHorizontal: 21, paddingTop: 12, paddingBottom: 18, borderTopLeftRadius: 25, borderTopRightRadius: 25, backgroundColor: colors.background },
     sheetHandle: { width: 38, height: 4, alignSelf: 'center', marginBottom: 16, borderRadius: 4, backgroundColor: colors.border },
     sheetHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
     sheetTitle: { color: colors.text, fontSize: 21, fontWeight: '700', marginBottom: 2 },
